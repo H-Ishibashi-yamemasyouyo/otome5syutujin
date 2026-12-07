@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>上乗せ抽選シミュレーター</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 実機の試験ツール。速く回して、結果がひと目で読める
+   IDEA: 遊技機のデータ表示器（ゲーム数カウンタと履歴ランプ）
+   PICTURE: 上乗せ合計の大きなカウンタと、20G分の履歴表
+   COLOUR/TYPE: 炭黒＋焔の朱＋金。見出しは Dela Gothic One、本文は Zen Kaku Gothic New
+   LAYOUT: シート選択 → カウンタと実行ボタン → 結果表 → 設定値と解釈 */
+:root{color-scheme:light dark;
+--bg:light-dark(#fbf7f2,#141012);--panel:light-dark(#fff,#1f191b);--ink:light-dark(#1d1416,#f4ece6);
+--mute:light-dark(#6f6265,#a8999b);--line:light-dark(#eadfd6,#33292c);
+--fire:light-dark(#d4361c,#ff5a36);--gold:light-dark(#b07a00,#ffc547);--hit:light-dark(#fff1dc,#3a2416)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font:400 clamp(26px,4vw,40px)/1.1 "Dela Gothic One",sans-serif;margin:0 0 6px;text-wrap:balance}
+h2{font:400 20px/1.2 "Dela Gothic One",sans-serif;margin:14px 0 10px}
+.sub{color:var(--mute);margin:0 0 18px;font-size:15px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.tabs button{min-width:88px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px;align-items:stretch}
+.counter{background:#120c0d;color:#fff;border-radius:16px;padding:22px 24px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+.counter::before{content:"";position:absolute;inset:auto -20% -60% -20%;height:120%;background:radial-gradient(closest-side,rgba(255,90,54,.55),transparent);pointer-events:none}
+.counter .lab{font-size:14px;color:#ffcfbf;position:relative}
+.counter .big{font:400 clamp(52px,9vw,92px)/1 "Dela Gothic One",sans-serif;color:#ffc547;position:relative;font-variant-numeric:tabular-nums;white-space:nowrap}
+.counter .big small{font-size:.4em;color:#fff;margin-left:4px}
+.counter .meta{position:relative;display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:#e8d9d3;margin-top:8px}
+.counter .meta b{color:#fff;font-size:18px}
+.ctrl{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px;display:flex;flex-direction:column;gap:12px;justify-content:center}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+button{font:700 16px "Zen Kaku Gothic New",sans-serif;min-height:46px;padding:0 20px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.go{background:var(--fire);border-color:var(--fire);color:#fff;font-size:18px;padding:0 32px}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.note{font-size:14px;color:var(--mute);margin:0}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line)}
+th,td{padding:10px 14px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:13px;color:var(--mute);font-weight:700;background:light-dark(#f6efe8,#1a1517)}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.hit td{background:var(--hit)}
+tr.hit td.n{color:var(--fire);font-weight:700}
+tr.final td{background:#120c0d;color:#fff;font-weight:700}
+tr.final td.n{color:#ffc547}
+.s{display:block;font-size:12px;color:var(--mute);font-weight:400}
+tr.final .s{color:#e8d9d3}
+.chip{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px;border:1px solid rgba(0,0,0,.25)}
+.empty{padding:36px;text-align:center;color:var(--mute)}
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-top:14px}
+summary{cursor:pointer;font-weight:700;min-height:28px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.scroll{overflow-x:auto}
+.mini th,.mini td{padding:5px 9px;font-size:13px}
+ol{padding-left:1.3em;margin:8px 0}li{margin:4px 0}
+.toast{font-size:14px;color:var(--fire);min-height:1.4em;margin:0}
+@media(max-width:700px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}th,td{padding:8px 10px}}
+@media(prefers-reduced-motion:no-preference){tbody.fresh tr{animation:in .35s both}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>上乗せ抽選シミュレーター</h1>
+  <p class="sub">計算に使うシートを選んで実行すると、仕様シートのルールで 20 ゲーム分を抽選します。</p>
+  <div class="tabs" id="tabs" role="group" aria-label="計算シート"></div>
+
+  <div class="top">
+    <div class="counter" aria-live="polite">
+      <div class="lab" id="cLab">20ゲームの上乗せ合計</div>
+      <div class="big" id="total">0<small>G</small></div>
+      <div class="meta" id="cMeta"></div>
+    </div>
+    <div class="ctrl">
+      <div class="btns">
+        <button class="go" id="go">実行（20ゲーム）</button>
+        <button id="copy" disabled>結果をコピー</button>
+      </div>
+      <p class="toast" id="toast"></p>
+      <p class="note" id="sheetNote"></p>
+    </div>
+  </div>
+</div>
+
+<div class="band" style="padding-top:0">
+  <table>
+    <thead><tr><th>回転数</th><th>成立役</th><th class="n" id="col3">上乗せゲーム数</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="3" class="empty">「実行」を押すと結果が表示されます</td></tr></tbody>
+  </table>
+
+  <details>
+    <summary>使用している設定値（選択中のシート）</summary>
+    <div id="settings"></div>
+  </details>
+
+  <details>
+    <summary>仕様の解釈（確認してほしい点）</summary>
+    <ol>
+      <li>子役は、マスタの全子役の確率の合計を100%に換算し、1回の振り分けで決めます（全シート共通）。</li>
+      <li>義家・雄才では、リプレイ・共通ベル・中宿焔目を弱宿焔目として扱います。秀信では中宿焔目だけを弱宿焔目として扱い、リプレイと共通ベルはそれぞれの子役のまま上乗せ抽選をします。</li>
+      <li>雄才（弱宿焔目の期待度63.6%）では、リプレイか共通ベルから弱宿焔目になったゲームで上乗せに外れた場合、成立役をリプレイかベルに戻して、もう一度上乗せ抽選をします。中宿焔目から弱宿焔目になった場合は戻しません。</li>
+      <li>雄才のカシンフリーズは、弱宿焔目・強宿焔目・乙女チェリーで上乗せに当選したときに抽選します。当選すると、通常の上乗せに加えて+100G。その後は1/2に成功し続ける限り+100Gを繰り返し、上乗せ欄に合計して表示します。</li>
+      <li>早々では、中宿焔目が成立すると0.1%、強宿焔目が成立すると1%の成功抽選をまず行います。当選した場合に限り、祈りポイント抽選（MAX）を行います。外れた場合は0ptです。弱宿焔目への読み替えはしません。</li>
+      <li>早々で祈りポイント「MAX」を引いたときは、祈りポイントを30（虹）に引き上げます。すでに30以上なら変わりません。</li>
+      <li>秀信では、中宿焔目が成立すると0.1%、強宿焔目が成立すると1%の成功抽選をまず行います。当選した場合に限り、上乗せ抽選を行います。中宿焔目は弱宿焔目として表示します。</li>
+      <li>早々の最終上乗せが「10～15G」のような幅になっている場合は、幅の中から5G刻みで均等に選びます。「500G～」は500Gとします。</li>
+      <li>振り分けの合計が100%にならない列は、比率を保って100%に換算しています。</li>
+    </ol>
+  </details>
+</div>
+
+<script>
+{
+// ---------- マスタ ----------
+const MASTER=[["リプレイ","1/9.4"],["共通ベル","1/17.5"],["弱チェリー","1/88.2"],["スイカ","1/69.4"],["チャンス目A","1/392.4"],["チャンス目B","1/392.4"],["強チェリー","1/397.2"],["押し順ベル","1/1.66"],["ハズレ","1/20.1"],["中宿焔目","1/8.5"],["強宿焔目","1/32.5"],["乙女チェリー","1/6553.6"],["リールロック2段階","1/2400"]];
+const prob=s=>{const m=String(s).match(/^1\/([\d.]+)$/);return m?1/parseFloat(m[1]):0};
+const TO_WEAK=new Set(["リプレイ","共通ベル","中宿焔目"]);
+const GRP={"ハズレ":"ハズレ","押し順ベル":"ベル","共通ベル":"ベル","リプレイ":"リプレイ","弱チェリー":"弱チェリー","スイカ":"スイカ","チャンス目A":"チャンス目","チャンス目B":"チャンス目","強チェリー":"強チェリー","リールロック2段階":"リールロック2段階","弱宿焔目":"弱宿焔目","強宿焔目":"強宿焔目","乙女チェリー":"乙女チェリー"};
+const R=Math.random;
+function pickW(w){const s=w.reduce((a,b)=>a+b,0);let r=R()*s;for(let i=0;i<w.length;i++){if(w[i]>0&&(r-=w[i])<0)return i}return w.findLastIndex(x=>x>0)}
+function drawFrom(list){return list[pickW(list.map(m=>prob(m[1])))][0]}
+
+// ---------- 上乗せ型シート ----------
+const ONE=g=>({"ハズレ":g[0],"ベル":g[1],"リプレイ":g[2],"弱チェリー":g[3],"スイカ":g[4],"チャンス目":g[5],"強チェリー":g[6],"リールロック2段階":g[7],"弱宿焔目":g[8],"強宿焔目":g[9],"乙女チェリー":g[10]});
+const SHEETS={
+"義家":{type:"u",
+  exp:ONE([.0001,.0001,.0001,1,1,1,1,1,1,1,1]),
+  gs:[20,30,50,100,150,200,250,300],
+  cols:{
+   E:["ハズレ・ベル・リプレイ・強宿焔目",[0,0,0,.9063,.0625,.0156,.0117,.0039]],
+   F:["弱宿焔目",[.7296,.2432,.0154,.007,.0024,.0015,.0004,.0004]],
+   G:["乙女チェリー",[0,0,0,0,0,0,0,1]],
+   H:["弱チェリー・スイカ",[.7296,.2432,.0154,.007,.0024,.0015,.0004,.0004]],
+   I:["チャンス目・強チェリー",[0,0,.832,.1483,.0105,.0039,.0026,.0026]],
+   J:["ロック2",[0,0,0,.9063,.0625,.0156,.0117,.0039]]},
+  col:{"ハズレ":"E","ベル":"E","リプレイ":"E","強宿焔目":"E","弱宿焔目":"F","乙女チェリー":"G","弱チェリー":"H","スイカ":"H","チャンス目":"I","強チェリー":"I","リールロック2段階":"J"}},
+"雄才":{type:"u",
+  exp:ONE([.0001,1,1,1,1,1,1,1,0.6363636363636364,0.647410358565737,1]),
+  gs:[5,10,20,30,50,100,150,200,250,300],
+  cols:{
+   E:["ハズレ",[0,0,0,0,0,.9063,.0625,.0156,.0117,.0039]],
+   F:["ベル",[0,.9069,.0465,.0233,.0155,.0047,.0016,.001,.0003,.0003]],
+   G:["リプレイ・弱宿焔目",[0,0,.7296,.2432,.0154,.007,.0024,.0015,.0004,.0004]],
+   H:["強宿焔目",[0,0,0,0,.832,.1483,.0105,.0039,.0026,.0026]],
+   I:["乙女チェリー",[0,0,0,0,0,.9063,.0625,.0156,.0117,.0039]],
+   J:["弱チェリー・スイカ",[0,0,0,.8229,.1615,.0094,.0032,.002,.0005,.0005]],
+   K:["チャンス目",[0,0,0,0,.832,.1483,.0105,.0039,.0026,.0026]],
+   L:["強チェリー",[0,0,0,0,0,.9063,.0625,.0156,.0117,.0039]],
+   M:["ロック2",[0,0,0,0,0,0,0,0,0,1]]},
+  col:{"ハズレ":"E","ベル":"F","リプレイ":"G","弱宿焔目":"G","強宿焔目":"H","乙女チェリー":"I","弱チェリー":"J","スイカ":"J","チャンス目":"K","強チェリー":"L","リールロック2段階":"M"},
+  freeze:{"弱宿焔目":.102,"強宿焔目":.5,"乙女チェリー":1}},
+"秀信":{type:"u",
+  exp:ONE([.0001,.0001,1,1,1,1,1,1,1,1,1]),
+  gs:[100,150,200,250,300],
+  cols:{
+   E:["ハズレ・ベル",[0,0,.8594,.125,.0156]],
+   F:["リプレイ・弱宿焔目",[.9063,.0625,.0156,.0117,.0039]],
+   G:["強宿焔目",[0,.8828,.0859,.0234,.0078]],
+   H:["乙女チェリー",[0,0,0,0,1]],
+   I:["弱チェリー・スイカ",[.9063,.0625,.0156,.0117,.0039]],
+   J:["チャンス目・強チェリー",[0,0,.8594,.125,.0156]],
+   K:["ロック2",[0,0,0,0,1]]},
+  col:{"ハズレ":"E","ベル":"E","リプレイ":"F","弱宿焔目":"F","強宿焔目":"G","乙女チェリー":"H","弱チェリー":"I","スイカ":"I","チャンス目":"J","強チェリー":"J","リールロック2段階":"K"},
+  gate:{"中宿焔目":.001,"強宿焔目":.01},
+  toWeak:new Set(["中宿焔目"])},
+"早々":{type:"p"}
+};
+const uwa=(sh,g)=>sh.gs[pickW(sh.cols[sh.col[g]][1])];
+function gameU(sh){
+  const src=drawFrom(MASTER);
+  let role=(sh.toWeak||TO_WEAK).has(src)?"弱宿焔目":src,g=GRP[role],add=0,note="";
+  if(sh.gate&&sh.gate[src]!==undefined&&R()>=sh.gate[src]){
+    note=src+"・成功抽選に外れ";
+  }else if(R()<sh.exp[g]){
+    add=uwa(sh,g);
+    if(sh.freeze&&sh.freeze[g]&&R()<sh.freeze[g]){let f=100;while(R()<.5)f+=100;add+=f;note=`カシンフリーズ +${f}G 含む`}
+  }else if(role==="弱宿焔目"&&sh.exp["弱宿焔目"]<1&&(src==="リプレイ"||src==="共通ベル")){
+    role=src;g=GRP[src];note="弱宿焔目で外れ→"+src+"で再抽選";
+    if(R()<sh.exp[g])add=uwa(sh,g);
+  }
+  return{role,val:add,note};
+}
+
+// ---------- 早々（祈りポイント） ----------
+// 列: ハズレ, ベル, リプレイ, 弱チェリー・スイカ, チャンス目, 強チェリー, 中/強宿焔目・乙女C・ロック2
+const PCOLS=["ハズレ","ベル","リプレイ","弱チェリー・スイカ","チャンス目","強チェリー","中/強宿焔目・乙女C・ロック2"];
+const PCOL={"ハズレ":0,"押し順ベル":1,"共通ベル":1,"リプレイ":2,"弱チェリー":3,"スイカ":3,"チャンス目A":4,"チャンス目B":4,"強チェリー":5,"中宿焔目":6,"強宿焔目":6,"乙女チェリー":6,"リールロック2段階":6};
+const PT={
+"灰":[[0,1,0,.004,0,0,0,0],[1,0,.189,.933,0,0,0,0],[3,0,.477,.063,0,0,0,0],[5,0,.332,.0001,.5,0,0,0],[10,0,.002,.0001,.457,.7,.5,0],[15,0,.0004,.0001,.031,.14,.278,0],[20,0,.0001,.0001,.008,.113,.152,0],[25,0,.0001,.0001,.001,.004,.008,0],["M",0,.0001,.0001,.003,.043,.063,1]],
+"白":[[0,1,0,.004,0,0,0,0],[1,0,.189,.933,0,0,0,0],[3,0,.477,.063,0,0,0,0],[5,0,.332,.0001,.5,0,0,0],[10,0,.002,.0001,.456,.75,.661,0],[15,0,.0004,.0001,.031,.125,.152,0],[20,0,.0001,.0001,.001,.063,.063,0],["M",0,.0001,.0001,.012,.063,.125,1]],
+"青":[[0,1,0,.004,0,0,0,0],[1,0,.189,.933,0,0,0,0],[3,0,.476,.063,0,0,0,0],[5,0,.332,.0001,.578,0,0,0],[10,0,.003,.0001,.375,.75,.671,0],[15,0,.0001,.0001,.016,.098,.098,0],["M",0,.0001,.0001,.031,.152,.232,1]],
+"黄":[[0,1,0,.004,0,0,0,0],[1,0,.219,.944,0,0,0,0],[3,0,.476,.05,0,0,0,0],[5,0,.301,.0001,.707,.152,.125,0],[10,0,.002,.0001,.211,.622,.488,0],["M",0,.003,.002,.082,.227,.387,1]],
+"緑":[[0,1,.004,.004,0,0,0,0],[1,0,.438,.949,0,0,0,0],[3,0,.383,.043,.219,.152,.125,0],[5,0,.168,.0001,.613,.598,.469,0],["M",0,.008,.004,.168,.25,.406,1]],
+"赤":[[0,1,.004,.18,0,0,0,0],[1,0,.563,.637,0,0,0,0],[2,0,0,0,.113,.074,.02,0],[3,0,.051,.008,.23,.125,.078,0],["M",0,.383,.176,.656,.801,.902,1]],
+"虹":[[0,1,0,0,0,0,0,0],[1,0,.332,.727,0,0,0,0],[3,0,.332,.152,0,0,0,0],[5,0,.203,.063,.59,0,0,0],[10,0,.074,.031,.301,.746,.572,0],[15,0,.031,.016,.063,.125,.203,0],[20,0,.012,.004,.016,.063,.1,0],[25,0,.008,.004,.008,.016,.051,0],[30,0,.008,.004,.023,.051,.074,1]]};
+const COLORS=[["灰",0,"#9a9a9a"],["白",5,"#ffffff"],["青",10,"#3b7dd8"],["黄",15,"#f2c624"],["緑",20,"#3fae5a"],["赤",25,"#e0412b"],["虹",30,"conic-gradient(red,orange,yellow,green,blue,violet,red)"]];
+const colorOf=p=>{let c=COLORS[0];for(const x of COLORS)if(p>=x[1])c=x;return c};
+const rankName=p=>p>=30?"虹"+Math.min(10,1+Math.floor((p-30)/5)):colorOf(p)[0];
+const RANKS=["灰","白","青","黄","緑","赤","虹1","虹2","虹3","虹4","虹5","虹6","虹7","虹8","虹9","虹10"];
+const z6=[2e-5,2e-5,2e-5,2e-5,2e-5,2e-5];
+const FINAL=[
+[[5,5],[.812,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+[[10,15],[.172,.75,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+[[20,25],[.008,.214,.596,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+[[30,35],[.004,.023,.281,.34,0,0,0,0,0,0,0,0,0,0,0,0]],
+[[40,45],[.001,.006,.078,.316,0,0,0,0,0,0,0,0,0,0,0,0]],
+[[50,55],[.001,.002,.023,.172,.25,0,0,0,0,0,0,0,0,0,0,0]],
+[[60,65],[.0001,.002,.012,.082,.266,0,0,0,0,0,0,0,0,0,0,0]],
+[[70,75],[.0001,.0001,.004,.035,.195,.21,0,0,0,0,0,0,0,0,0,0]],
+[[80,85],[.0001,.0001,.001,.014,.109,.25,0,0,0,0,0,0,0,0,0,0]],
+[[90,95],[.0001,.0001,.0002,.006,.055,.164,0,0,0,0,0,0,0,0,0,0]],
+[[100,145],[.001,.002,.004,.027,.09,.277,.828,.789,.604,.441,.273,.098,.051,.031,.02,.016]],
+[[150,195],[.0001,.0001,.0001,.004,.023,.066,.109,.129,.25,.273,.273,.098,.051,.031,.02,.016]],
+[[200,245],[.0001,.0001,.0001,.002,.008,.02,.035,.039,.047,.102,.125,.25,.156,.102,.051,.02]],
+[[250,295],[.0001,.0001,.0001,.001,.002,.008,.016,.02,.035,.063,.125,.25,.27,.188,.137,.039]],
+[[300,345],[2e-5,2e-5,2e-5,.0005,.002,.005,.008,.012,.031,.047,.102,.152,.273,.293,.268,.203]],
+[[350,395],[...z6,.001,.005,.02,.039,.051,.086,.113,.211,.234,.254]],
+[[400,445],[...z6,.001,.004,.008,.023,.031,.039,.047,.066,.168,.203]],
+[[450,495],[...z6,.001,.002,.004,.008,.012,.016,.023,.039,.051,.125]],
+[[500,500],[...z6,.001,.001,.002,.004,.008,.012,.016,.039,.051,.125]]];
+// 中宿焔目は0.1%、強宿焔目は1%の成功抽選に当選した場合に限り、ポイント抽選を行う
+const GATE={"中宿焔目":.001,"強宿焔目":.01};
+function playP(n=20){
+  let pts=0;const rows=[];
+  for(let i=0;i<n;i++){
+    const role=drawFrom(MASTER),before=pts;
+    if(GATE[role]!==undefined&&R()>=GATE[role]){rows.push({role,label:"0pt",pts,gain:0,note:"成功抽選に外れ"});continue}
+    const tbl=PT[colorOf(pts)[0]],c=PCOL[role]+1;
+    const row=tbl[pickW(tbl.map(r=>r[c]))];
+    let label;
+    if(row[0]==="M"){pts=Math.max(pts,30);label="MAX"}else{pts+=row[0];label="+"+row[0]+"pt"}
+    rows.push({role,label,pts,gain:pts-before});
+  }
+  const rk=rankName(pts),ci=RANKS.indexOf(rk),f=FINAL[pickW(FINAL.map(r=>r[1][ci]))][0];
+  const steps=(f[1]-f[0])/5+1,val=f[0]+5*Math.floor(R()*steps);
+  return{rows,pts,rank:rk,val,range:f};
+}
+
+// ---------- 画面 ----------
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct=v=>v?(+(v*100).toFixed(4))+"%":"–";
+let cur="義家",last=null,runs=0;
+const NOTE={"義家":"成立役ごとに上乗せ抽選を行います。","雄才":"カシンフリーズあり。弱宿焔目で外れたときの再抽選あり。","秀信":"成立役ごとに上乗せ抽選を行います。中宿焔目・強宿焔目は成功抽選に当たったときだけ上乗せ抽選をします。","早々":"祈りポイントを貯め、20ゲーム後のアイコン色で上乗せが決まります。"};
+function renderTabs(){$("tabs").innerHTML=Object.keys(SHEETS).map(k=>`<button aria-pressed="${k===cur}" data-k="${k}">${k}</button>`).join('')}
+function reset(){
+  last=null;runs=0;$("copy").disabled=true;$("toast").textContent="";
+  const p=SHEETS[cur].type==="p";
+  $("col3").textContent=p?"獲得祈りポイント":"上乗せゲーム数";
+  $("cLab").textContent=p?"最終上乗せゲーム数":"20ゲームの上乗せ合計";
+  $("total").innerHTML="0<small>G</small>";
+  $("cMeta").innerHTML=p?`<span>最終アイコン <b id="m1">–</b></span><span>祈りポイント <b id="m2">0</b></span>`:`<span>上乗せ <b id="m1">0</b> 回</span><span>実行 <b id="m2">0</b> 回目</span>`;
+  $("sheetNote").textContent=NOTE[cur]+"結果はタブ区切りでコピーでき、Excelにそのまま貼り付けられます。";
+  $("rows").innerHTML=`<tr><td colspan="3" class="empty">「実行」を押すと結果が表示されます</td></tr>`;
+  renderSettings();
+}
+function chip(p){const c=colorOf(p);return `<span class="chip" style="background:${c[2]}"></span>`}
+function render(){
+  const tb=$("rows");tb.classList.remove("fresh");void tb.offsetWidth;tb.classList.add("fresh");
+  if(SHEETS[cur].type==="p"){
+    tb.innerHTML=last.rows.map((r,i)=>`<tr class="${r.label==="MAX"||r.gain>=10?'hit':''}"><td>${i+1}ゲーム目</td><td>${esc(r.role)}${r.note?`<span class="s">${esc(r.note)}</span>`:''}</td><td class="n">${r.label}<span class="s">${chip(r.pts)}累計 ${r.pts}pt（${rankName(r.pts)}）</span></td></tr>`).join('')
+      +`<tr class="final"><td>最終結果</td><td>${chip(last.pts)}${last.rank}アイコン<span class="s">祈りポイント ${last.pts}pt</span></td><td class="n">${last.val}G<span class="s">振り分け ${last.range[0]===last.range[1]?last.range[0]+'G':last.range[0]+'～'+last.range[1]+'G'}</span></td></tr>`;
+    $("total").innerHTML=`${last.val}<small>G</small>`;$("m1").textContent=last.rank;$("m2").textContent=last.pts;
+  }else{
+    tb.innerHTML=last.map((r,i)=>`<tr class="${r.val?'hit':''}"><td>${i+1}ゲーム目</td><td>${esc(r.role)}${r.note?`<span class="s">${esc(r.note)}</span>`:''}</td><td class="n">${r.val?r.val+'G':''}</td></tr>`).join('');
+    $("total").innerHTML=`${last.reduce((a,r)=>a+r.val,0)}<small>G</small>`;$("m1").textContent=last.filter(r=>r.val).length;$("m2").textContent=runs;
+  }
+}
+function tsv(){
+  if(SHEETS[cur].type==="p")return["回転数\t成立役\t獲得祈りポイント",...last.rows.map((r,i)=>`${i+1}ゲーム目\t${r.role}\t${r.label}`),`最終結果\t${last.rank}アイコン（${last.pts}pt）\t${last.val}G`].join("\n");
+  return["回転数\t成立役\t上乗せゲーム数",...last.map((r,i)=>`${i+1}ゲーム目\t${r.role}\t${r.val?r.val+'G':''}`)].join("\n");
+}
+function renderSettings(){
+  const sh=SHEETS[cur],ps=MASTER.reduce((a,m)=>a+prob(m[1]),0);
+  let h=`<h2>子役確率（マスタ）</h2><div class="scroll"><table class="mini"><thead><tr><th>子役</th><th class="n">確率</th><th class="n">換算後</th></tr></thead><tbody>${MASTER.map(m=>`<tr><td>${esc(m[0])}</td><td class="n">${esc(m[1])}</td><td class="n">${(prob(m[1])/ps*100).toFixed(2)}%</td></tr>`).join('')}</tbody></table></div>`;
+  if(sh.type==="u"){
+    h+=`<div class="grid2"><div><h2>上乗せ期待度</h2><table class="mini"><tbody>${Object.entries(sh.exp).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${pct(v)}</td></tr>`).join('')}</tbody></table></div>`;
+    if(sh.freeze)h+=`<div><h2>カシンフリーズ発生率</h2><table class="mini"><tbody>${Object.entries(sh.freeze).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${pct(v)}</td></tr>`).join('')}</tbody></table></div>`;
+    h+=`</div><h2>上乗せゲーム数の振り分け</h2><div class="scroll"><table class="mini"><thead><tr><th>上乗せ</th>${Object.values(sh.cols).map(c=>`<th class="n">${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${sh.gs.map((g,i)=>`<tr><td>+${g}G</td>${Object.values(sh.cols).map(c=>`<td class="n">${pct(c[1][i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }else{
+    for(const [k,t] of Object.entries(PT)){
+      h+=`<h2>${chip(COLORS.find(c=>c[0]===k)[1])}${k}アイコン時の祈りポイント獲得</h2><div class="scroll"><table class="mini"><thead><tr><th>獲得</th>${PCOLS.map(c=>`<th class="n">${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.map(r=>`<tr><td>${r[0]==="M"?"MAX":"+"+r[0]+"pt"}</td>${r.slice(1).map(v=>`<td class="n">${pct(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    }
+    h+=`<h2>最終アイコン別の上乗せゲーム数</h2><div class="scroll"><table class="mini"><thead><tr><th>上乗せ</th>${RANKS.map(r=>`<th class="n">${r}</th>`).join('')}</tr></thead><tbody>${FINAL.map(f=>`<tr><td style="white-space:nowrap">${f[0][0]===f[0][1]?(f[0][0]===500?'500G～':f[0][0]+'G'):f[0][0]+'～'+f[0][1]+'G'}</td>${f[1].map(v=>`<td class="n">${pct(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  $("settings").innerHTML=h;
+}
+$("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;cur=b.dataset.k;renderTabs();reset()});
+$("go").addEventListener("click",()=>{runs++;const sh=SHEETS[cur];last=sh.type==="p"?playP(20):Array.from({length:20},()=>gameU(sh));render();$("copy").disabled=false;$("toast").textContent=""});
+$("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(tsv());$("toast").textContent="コピーしました"}catch(e){$("toast").textContent="コピーできませんでした。表を選択してコピーしてください"}});
+renderTabs();reset();
+window.__sim={SHEETS,gameU,playP};
+}
+</script>
+</body>
+</html>
